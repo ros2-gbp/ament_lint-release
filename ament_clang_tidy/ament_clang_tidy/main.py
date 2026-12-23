@@ -24,14 +24,22 @@ import re
 import subprocess
 import sys
 import time
+from typing import Literal
 
 from xml.sax.saxutils import escape
 from xml.sax.saxutils import quoteattr
 
+from ament_lint.filesystem_helpers import find_executable
 import yaml
 
 
-def main(argv=sys.argv[1:]):
+def is_unittest_source(package, file_path):
+    """Return whether a file is located in the package's test directory."""
+    normalized_file_path = file_path.replace('\\', '/')
+    return ('%s/test/' % package) in normalized_file_path
+
+
+def main(argv: list[str] = sys.argv[1:]) -> Literal[None, 1]:
     extensions = ['c', 'cc', 'cpp', 'cxx', 'h', 'hh', 'hpp', 'hxx']
 
     parser = argparse.ArgumentParser(
@@ -154,19 +162,18 @@ def main(argv=sys.argv[1:]):
             cmd.append('--system-headers')
 
         def is_gtest_source(file_name):
-            if(file_name == 'gtest_main.cc' or file_name == 'gtest-all.cc'
-               or file_name == 'gmock_main.cc' or file_name == 'gmock-all.cc'):
+            if file_name == 'gtest_main.cc' or file_name == 'gtest-all.cc' \
+               or file_name == 'gmock_main.cc' or file_name == 'gmock-all.cc':
                 return True
             return False
-
-        def is_unittest_source(package, file_path):
-            return ('%s/test/' % package) in file_path
 
         def start_subprocess(full_cmd):
             output = ''
             try:
-                output = subprocess.check_output(full_cmd,
-                                                 stderr=subprocess.DEVNULL).strip().decode()
+                output = subprocess.check_output(
+                    full_cmd,
+                    stderr=subprocess.DEVNULL
+                ).decode()
             except subprocess.CalledProcessError as e:
                 print('The invocation of "%s" failed with error code %d: %s' %
                       (os.path.basename(clang_tidy_bin), e.returncode, e),
@@ -204,7 +211,7 @@ def main(argv=sys.argv[1:]):
     for compilation_db in compilation_dbs:
         package_dir = os.path.dirname(compilation_db)
         package_name = os.path.basename(package_dir)
-        print('found compilation database for package "%s"...' % package_name)
+        print(f"found compilation database for package '{package_name}' at '{compilation_db}'")
         (source_files, output) = invoke_clang_tidy(compilation_db)
         files += source_files
         outputs.append(output)
@@ -262,15 +269,7 @@ def main(argv=sys.argv[1:]):
         with open(args.xunit_file, 'w') as f:
             f.write(xml)
 
-
-def find_executable(file_names):
-    paths = os.getenv('PATH').split(os.path.pathsep)
-    for file_name in file_names:
-        for path in paths:
-            file_path = os.path.join(path, file_name)
-            if os.path.isfile(file_path) and os.access(file_path, os.X_OK):
-                return file_path
-    return None
+    return 0 if all(len(v) == 0 for v in report.values()) else 1
 
 
 def get_compilation_db_files(paths):
